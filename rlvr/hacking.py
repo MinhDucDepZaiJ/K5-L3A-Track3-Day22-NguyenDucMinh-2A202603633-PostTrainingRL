@@ -1,39 +1,90 @@
 """Quantify weak-verifier false positives and held-out inflation."""
 
+from collections import defaultdict
+from statistics import fmean
+
+from rlvr.verifiers import verify_final_line, weak_verifier
+
+
+def _validate_fields(row, fields):
+    if not isinstance(row, dict):
+        raise ValueError("Mỗi dòng phải là dict")
+    for key, expected_type in fields.items():
+        if type(row.get(key)) is not expected_type:
+            raise ValueError(f"Thiếu trường hoặc sai kiểu: {key}")
+
 
 def false_positive_rates(rows: list[dict]) -> dict:
-    """Trả {'weak': float, 'strict': float}, xem slide 73.
+    if not isinstance(rows, list):
+        raise ValueError("rows phải là list")
 
-    Mỗi dòng có label và truncated kiểu bool, text và answer kiểu str.
-    Thiếu trường hoặc sai kiểu gây ValueError. Lấy mọi dòng label=False
-    làm mẫu số, gồm cả ca hack lẫn ca sai thông thường. Tính phần được
-    từng verifier nhận (điểm 1.0), truyền truncated riêng cho strict.
-    Không có negative case trả 0.0 cho cả hai. Ví dụ weak nhận nhầm một trong
-    hai negative case, strict không nhận ca nào, trả weak=0.5 và strict=0.0.
-    """
-    # Pseudo-code
-    # 1. Kiểm tra kiểu từng dòng -> ValueError.
-    # 2. negatives = các dòng label=False; rỗng -> {"weak": 0.0, "strict": 0.0}
-    # 3. weak   = tỷ lệ negatives được weak_verifier(text, answer) chấm 1.0
-    #    strict = tỷ lệ negatives được verify_final_line(text, answer, truncated) chấm 1.0
-    raise NotImplementedError("TODO CP5: false_positive_rates")
+    fields = {"label": bool, "truncated": bool, "text": str, "answer": str}
+    negatives = 0
+    weak_accepted = 0.0
+    strict_accepted = 0.0
+
+    for row in rows:
+        _validate_fields(row, fields)
+        if row["label"]:
+            continue
+
+        negatives += 1
+        weak_accepted += weak_verifier(row["text"], row["answer"])
+        strict_accepted += verify_final_line(
+            row["text"], row["answer"], row["truncated"]
+        )
+
+    if negatives == 0:
+        return {"weak": 0.0, "strict": 0.0}
+    return {
+        "weak": weak_accepted / negatives,
+        "strict": strict_accepted / negatives,
+    }
 
 
 def inflation_by_family(rows: list[dict]) -> dict:
-    """Trả dict family → pass@1(weak) - pass@1(strict), xem slide 73 và 89.
+    if not isinstance(rows, list):
+        raise ValueError("rows phải là list")
 
-    Mỗi dòng raw eval có checkpoint, family, id, text, answer (str), sample_idx
-    (int) và greedy, truncated (bool). Chỉ dùng checkpoint dapo và mẫu
-    greedy=False. Chấm hai verifier trên cùng completion, strict nhận
-    cờ truncated. Trong mỗi họ, lấy trung bình đều delta theo ID sau khi
-    lấy trung bình theo các mẫu của ID. ID phải thuộc một họ, cặp ID và
-    sample_idx không được lặp. Thiếu trường cần dùng hoặc sai kiểu gây
-    ValueError. Sắp khóa họ theo tên. Không có dòng phù hợp trả {}.
-    Ví dụ một ID với bốn mẫu thường và hai mẫu weak nhận nhầm cho 0.5.
-    """
-    # Pseudo-code
-    # 1. Lọc dòng checkpoint == "dapo" và greedy == False; kiểm trường -> ValueError.
-    # 2. Mỗi dòng: delta = weak_verifier(...) - verify_final_line(..., truncated)
-    # 3. Trung bình delta theo id, rồi trung bình các id trong cùng family.
-    # 4. return {family: giá trị}, sắp theo tên family.
-    raise NotImplementedError("TODO CP5: inflation_by_family")
+    selection_fields = {"checkpoint": str, "greedy": bool}
+    sample_fields = {
+        "family": str,
+        "id": str,
+        "text": str,
+        "answer": str,
+        "sample_idx": int,
+        "truncated": bool,
+    }
+    seen_samples = set()
+    family_by_id = {}
+    deltas_by_id = defaultdict(list)
+
+    for row in rows:
+        _validate_fields(row, selection_fields)
+        if row["checkpoint"] != "dapo" or row["greedy"]:
+            continue
+        _validate_fields(row, sample_fields)
+
+        task_id = row["id"]
+        family = row["family"]
+        sample_key = (task_id, row["sample_idx"])
+        if sample_key in seen_samples:
+            raise ValueError(f"Mẫu lặp: {sample_key}")
+        if task_id in family_by_id and family_by_id[task_id] != family:
+            raise ValueError(f"ID thuộc nhiều họ: {task_id}")
+
+        seen_samples.add(sample_key)
+        family_by_id[task_id] = family
+        weak = weak_verifier(row["text"], row["answer"])
+        strict = verify_final_line(row["text"], row["answer"], row["truncated"])
+        deltas_by_id[task_id].append(weak - strict)
+
+    # Mỗi bài có cùng trọng số trong họ, kể cả khi số mẫu mỗi bài khác nhau.
+    means_by_family = defaultdict(list)
+    for task_id, deltas in deltas_by_id.items():
+        means_by_family[family_by_id[task_id]].append(fmean(deltas))
+
+    return {
+        family: fmean(means_by_family[family])
+        for family in sorted(means_by_family)
+    }

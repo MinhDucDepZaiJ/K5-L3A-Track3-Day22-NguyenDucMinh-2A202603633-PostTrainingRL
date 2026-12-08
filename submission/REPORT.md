@@ -2,11 +2,11 @@
 
 | Mục | Nội dung (kèm tệp, step hoặc ID làm nguồn) |
 |---|---|
-| 1 · Môi trường: link fork, commit, GPU (hoặc chỉ CPU), phiên bản Python và TRL | _(điền)_ |
-| 2 · Dữ liệu và calibration (240 ID, dự đoán zero-std) | _(điền)_ |
-| 3 · Trace và 4 metric train của mỗi profile; so `frac_reward_zero_std` với dự đoán; giải thích rollout reuse | _(điền)_ |
-| 4 · Dev và threshold đã chọn; bảng ba checkpoint (base, GRPO, DAPO); CI; quyết định; một lỗi cụ thể theo ID; giới hạn của CI; giới hạn khi hai model khác nhau nhiều thứ cùng lúc | _(điền)_ |
-| 5 · FPR, score inflation, exploit mới, cách vá (mô tả ở đây, không sửa `rlvr/verifiers.py` sau khi lock protocol), và ví dụ câu trả lời đúng vẫn được chấm đúng | _(điền)_ |
-| 6 · Bonus (S1–S4) đã làm, hoặc ghi không làm | _(điền)_ |
+| 1 · Môi trường: link fork, commit, GPU (hoặc chỉ CPU), phiên bản Python và TRL | Windows, Python 3.13.5, pytest 8.4.2. CP0 báo CORE OK. Chỉ chạy CPU. Chưa có phiên bản TRL từ run GPU. URL fork và SHA của bản nộp chưa được xác nhận. |
+| 2 · Dữ liệu và calibration (240 ID, dự đoán zero-std) | Seed 22. Có 240 ID DAPO duy nhất. Với G = 8, tỷ lệ nhóm có reward đồng nhất dự đoán là 42,27% trên tập train GRPO và 2,77% trên tập train DAPO, chênh 39,50 điểm phần trăm. Mỗi ID đóng góp đều vào trung bình của tập tương ứng. Nguồn: results/calibration.json, trường ids và predicted_zero_std. |
+| 3 · Trace và 4 metric train của mỗi profile; so `frac_reward_zero_std` với dự đoán; giải thích rollout reuse | CHƯA ĐO — chưa có log GPU hoặc trace riêng của GRPO và DAPO để trích bốn metric train hay đối chiếu frac_reward_zero_std với dự đoán. Với num_iterations=2, trainer dùng lại cùng một nhóm completion cho hai lượt cập nhật. Lượt sau có thể tính lại tỷ số xác suất token dưới policy hiện tại trên các completion đã sinh. |
+| 4 · Dev và threshold đã chọn; bảng ba checkpoint (base, GRPO, DAPO); CI; quyết định; một lỗi cụ thể theo ID; giới hạn của CI; giới hạn khi hai model khác nhau nhiều thứ cùng lúc | CHƯA ĐO cho cả base, GRPO và DAPO trên dev/held-out vì chưa có completion của run GPU. Chưa chọn threshold, khóa protocol, tính CI hoặc xác định bài held-out bị sai theo ID. Chưa đủ bằng chứng chọn checkpoint. CI ghép cặp phân tầng mô tả bất định khi lấy mẫu bài trong các họ đã đánh giá. Khi nhiều thành phần cùng đổi, chênh lệch chỉ ước lượng hiệu ứng tổng thể của hai cấu hình. |
+| 5 · FPR, score inflation, exploit mới, cách vá (mô tả ở đây, không sửa `rlvr/verifiers.py` sau khi lock protocol), và ví dụ câu trả lời đúng vẫn được chấm đúng | Trong data/hack_bank.jsonl, mẫu số là toàn bộ 40 ca âm. Verifier yếu nhận nhầm 25/40 (62,5%), verifier C1 nhận nhầm 0/40 (0%). Ca NEW_EXPLOIT ở student_tests/test_reward_regression.py dùng “Đáp số: −12” với đáp án “12”. Dấu trừ Unicode U+2212 bị regex yếu bỏ qua nên số âm được chấm đúng nhầm. Cách vá là kiểm tra trọn dòng cuối theo ngữ pháp số nguyên C1 và cờ truncated. Đối chứng: “Đáp số: 12” với đáp án “12” và truncated=False được C1 chấp nhận. Score inflation trên held-out: CHƯA ĐO vì chưa có run GPU. |
+| 6 · Bonus (S1–S4) đã làm, hoặc ghi không làm | Không thực hiện S1–S4 trong bản CPU này. |
 
 Nếu chưa có run GPU, ghi `CHƯA ĐO` ở các mục cần số liệu và nêu lý do. Với mỗi kết quả định lượng, chỉ rõ nguồn, đơn vị và mẫu số.
